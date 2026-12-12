@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.8] - 2026-12-12
+
+- Add an optional closed cycle-control interface for site-owned managed page profiles.
+- Expose only begin/heartbeat/finish/status with a bounded run ID, under draft scope
+  and existing exact-client grants. Pass authenticated identity server-side.
+- Let opted-in domain adapters require a lease for stage/publish; existing adapters
+  retain their previous schemas and handlers. No autonomous policy is enabled by
+  the gateway itself; no Jobs access, arbitrary API or credential tool is added.
+
+
 ## [1.0.7] - Unreleased
 
 - Add opt-in closed ordinary-page profile facades with site-owned adapters,

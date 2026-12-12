@@ -22,8 +22,8 @@ class McpServer extends WireData implements Module, ConfigurableModule {
     use McpProviderRegistryTrait;
     use McpAuditTrait;
 
-    public const VERSION = 107;
-    public const VERSION_STRING = '1.0.7';
+    public const VERSION = 108;
+    public const VERSION_STRING = '1.0.8';
     public const DEFAULT_ENDPOINT = '/mcp/';
     public const DEFAULT_RATE_LIMIT = 60;
     public const MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -37,7 +37,7 @@ class McpServer extends WireData implements Module, ConfigurableModule {
     public static function getModuleInfo(): array {
         return [
             'title' => 'MCP Server',
-            'version' => 107,
+            'version' => 108,
             'summary' => 'Connect AI clients to safe, module-owned ProcessWire operations.',
             'author' => 'Maxim Semenov',
             'href' => 'https://github.com/mxmsmnv/McpServer',

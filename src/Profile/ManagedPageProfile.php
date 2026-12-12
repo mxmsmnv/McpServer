@@ -13,6 +13,13 @@ interface ManagedPageProfileAdapter {
     public function status(string $operationId, string $clientId): array;
 }
 
+/** Optional bounded cycle control; domain adapter owns lease and publication policy. */
+interface ManagedPageCycleProfileAdapter extends ManagedPageProfileAdapter {
+    public function cycle(string $action, string $runId, string $clientId): array;
+    public function stageInCycle(array $package, string $operationId, string $clientId, string $runId): array;
+    public function publishInCycle(string $stageId, string $digest, string $operationId, string $clientId, string $runId): array;
+}
+
 /** Closed MCP facade; contains no unrestricted ProcessWire API or selector. */
 final class ManagedPageProfile {
     public function __construct(
@@ -49,6 +56,18 @@ final class ManagedPageProfile {
             'publish' => ['publish', ['stage_id' => $text, 'digest' => $digest, 'operation_id' => $text], ['stage_id', 'digest', 'operation_id'], fn(string $stage_id, string $digest, string $operation_id) => $this->adapter->publish($stage_id, $digest, $operation_id, $this->clientId())],
             'status' => ['read', ['operation_id' => $text], ['operation_id'], fn(string $operation_id) => $this->adapter->status($operation_id, $this->clientId())],
         ];
+        if ($this->adapter instanceof ManagedPageCycleProfileAdapter) {
+            $definitions['cycle'] = ['draft', [
+                'action' => ['type' => 'string', 'enum' => ['begin', 'heartbeat', 'finish', 'status']],
+                'run_id' => $text,
+            ], ['action', 'run_id'], fn(string $action, string $run_id) => $this->adapter->cycle($action, $run_id, $this->clientId())];
+            $definitions['stage'][1]['run_id'] = $text;
+            $definitions['stage'][3] = fn(array $package, string $operation_id, string $run_id = '') =>
+                $this->adapter->stageInCycle($package, $operation_id, $this->clientId(), $run_id);
+            $definitions['publish'][1]['run_id'] = $text;
+            $definitions['publish'][3] = fn(string $stage_id, string $digest, string $operation_id, string $run_id = '') =>
+                $this->adapter->publishInCycle($stage_id, $digest, $operation_id, $this->clientId(), $run_id);
+        }
         $tools = [];
         foreach($definitions as $operation => [$scope, $properties, $required, $handler]) {
             $tools[] = [

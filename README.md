@@ -211,3 +211,9 @@ that UI code in `src/Admin/admin.css`.
 ## License
 
 Mozilla Public License 2.0. See [LICENSE](LICENSE).
+
+
+Managed page adapters can optionally expose closed cycle control through
+`ManagedPageCycleProfileAdapter`. The installation owns lease, budgets and any
+explicit autonomous publication mandate; the gateway retains identity, scope,
+exact grants and schema validation. See API.md. Existing adapters are unchanged.

@@ -5,7 +5,7 @@ serves both the stateless MCP 2026-07-28 lifecycle and compatible legacy
 handshake clients. Provider modules do not implement transport or protocol
 negotiation; they publish only governed domain capabilities.
 
-Release version: `1.0.7` (`107` in ProcessWire module metadata).
+Release version: `1.0.8` (`108` in ProcessWire module metadata).
 
 ## Provider discovery
 
@@ -347,3 +347,16 @@ requires the exact stage digest; review approval must be maintained through a
 separate operator channel. Each site must test its adapter on a development
 installation before issuance of write credentials. Profile name changes rename
 tools and require newly reviewed exact grants.
+
+
+### Optional managed-page cycles
+
+An installation adapter may implement `ManagedPageCycleProfileAdapter` to add
+`pages_<profile>_cycle` (draft scope) with closed `action` enum
+`begin|heartbeat|finish|status` and bounded `run_id`. Stage and publish then accept
+an optional `run_id` and invoke `stageInCycle`/`publishInCycle`. The domain must
+validate lease ownership, expiry, budgets and publication authority itself.
+The client identity always comes from requestClientContext, never tool input.
+Legacy adapters are unchanged. Explicit exact grants and normal scope checks
+apply to both discovery and direct calls; adding this interface grants nothing
+to existing credentials and never automatically approves a staged package.

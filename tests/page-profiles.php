@@ -49,3 +49,30 @@ $check($validator->validateAgainstJsonSchema(['package'=>['title'=>'Draft'],'ope
 $check($validator->validateAgainstJsonSchema(['package'=>['title'=>'Draft','selector'=>'template=job'],'operation_id'=>'op'],$stage['input_schema'])!==[],'arbitrary package fields fail schema');
 $list=$definitions[1];$check($validator->validateAgainstJsonSchema(['limit'=>101],$list['input_schema'])!==[],'overlarge inventory request denied');
 echo 'Page profiles: '.$count." checks passed.\n";
+final class CycledProfileFixture implements ManagedPageCycleProfileAdapter {
+ public function schema():array{return ['type'=>'object','properties'=>['title'=>['type'=>'string']],'required'=>['title'],'additionalProperties'=>false];}
+ public function listPages(int $cursor,int $limit):array{return [];}
+ public function getPage(int $id):array{return [];}
+ public function coverage():array{return [];}
+ public function validate(array $package):array{return [];}
+ public function stage(array $package,string $operationId,string $clientId):array{return [];}
+ public function staged(string $stageId,string $clientId):array{return [];}
+ public function publish(string $stageId,string $digest,string $operationId,string $clientId):array{return [];}
+ public function status(string $operationId,string $clientId):array{return [];}
+ public function cycle(string $action,string $runId,string $clientId):array{return compact('action','runId','clientId');}
+ public function stageInCycle(array $package,string $operationId,string $clientId,string $runId):array{return compact('package','operationId','clientId','runId');}
+ public function publishInCycle(string $stageId,string $digest,string $operationId,string $clientId,string $runId):array{return compact('stageId','digest','operationId','clientId','runId');}
+}
+$gateway->profiles=[new ManagedPageProfile('events',new CycledProfileFixture(),fn()=>$gateway->requestClientContext())];
+$gateway->activeClient=['id'=>'events-auto','scopes'=>['publish'],'allowed_tools'=>['example_pages_events_cycle','example_pages_events_stage','example_pages_events_publish']];
+$definitions=$gateway->profiles[0]->tools();$cycle=array_values(array_filter($definitions,fn($t)=>str_ends_with($t['name'],'_cycle')))[0];
+$check($cycle['scope']==='draft'&&!$cycle['read_only'],'lease control is a scoped mutation');
+$check($validator->validateAgainstJsonSchema(['action'=>'begin','run_id'=>'run'],$cycle['input_schema'])===[],'closed cycle schema accepts documented request');
+foreach([['action'=>'eval','run_id'=>'run'],['action'=>'begin','run_id'=>'run','client_id'=>'jobs'],['action'=>'begin','run_id'=>'run','max_new'=>9999]] as $bad)$check($validator->validateAgainstJsonSchema($bad,$cycle['input_schema'])!==[],'cycle cannot impersonate or choose budget/action');
+$check($cycle['handler']('begin','run')['clientId']==='events-auto','cycle identity is server-authenticated');
+$stage=array_values(array_filter($definitions,fn($t)=>str_ends_with($t['name'],'_stage')))[0];$r=$stage['handler'](['title'=>'x'],'op','run');
+$check($r['runId']==='run'&&$r['clientId']==='events-auto','stage receives lease context and verified principal');
+$gateway->activeClient['allowed_tools']=[];$check($gateway->tools()===[],'no exact grant means no cycle tools');
+$gateway->activeClient=['id'=>'old-jobs','scopes'=>['publish'],'allowed_tools'=>null];
+$check(count($gateway->tools())===2,'new cycle interface grants nothing to legacy Jobs credentials');
+echo 'Cycled profiles: '.$count." total checks passed.\n";
