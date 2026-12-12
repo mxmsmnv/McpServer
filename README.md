@@ -28,6 +28,8 @@ If this project helps your work, consider supporting future development through
 - Supports stateless MCP 2026-07-28 requests and compatible legacy handshakes.
 - Discovers only installed modules that explicitly declare `mcpProvider`.
 - Validates every tool input against a closed JSON Schema.
+- Supports opt-in site-owned ordinary-page profiles and exact per-client tool
+  grants that intersect scopes, including at final dispatch.
 - Applies hierarchical `read`, `draft`, `publish`, and `admin` scopes at the
   gateway and again immediately before each provider tool invocation.
 - Issues separate revocable bearer credentials for each client runtime.
@@ -183,6 +185,7 @@ find src -name '*.php' -print0 | xargs -0 -n1 php -l
 php tests/contract.php
 php tests/regression.php
 php tests/security-regression.php
+php tests/page-profiles.php
 php tests/security-storage.php --root=/path/to/disposable-development-site
 ```
 

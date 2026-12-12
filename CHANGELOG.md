@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.7] - Unreleased
+
+- Add opt-in closed ordinary-page profile facades with site-owned adapters,
+  trusted client identity and separate staging/publication tools.
+- Add durable exact per-client tool grants, intersected with scopes at discovery,
+  HTTP preflight and final dispatch. Admin does not bypass grants.
+- Accept bounded grants at API/CLI issuance. Empty or malformed grants deny all;
+  SQL NULL retains existing clients. Upgrade adds a nullable TEXT column.
+- Add direct-dispatch isolation and storage regression cases.
+
 ## [1.0.6] - 2026-10-28
 
 ### Security

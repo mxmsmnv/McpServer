@@ -75,6 +75,26 @@ $check($denied && $executed === 0, 'unknown tool references fail closed even for
 $h->registry = ['probe_publish' => ['scope' => 'publish']];
 $result = $h->handler()->handle($ref, $args);
 $check($result === ['executed' => true] && $executed === 1 && end($h->audits)['status'] === 'ok', 'authorized dispatch executes once and audits success');
+// A publish scope must not cross a client's exact provider/profile tool grant.
+$h->activeClient = ['id' => 'events-fixture', 'scopes' => ['publish'], 'allowed_tools' => ['events_publish']];
+$denied = false;
+try { $h->handler()->handle($ref, $args); } catch(\Mcp\Exception\ToolCallException) { $denied = true; }
+$check($denied && $executed === 1 && end($h->audits)['status'] === 'denied', 'Events publish client cannot directly dispatch another provider tool');
+$h->activeClient['scopes'] = ['admin'];
+$denied = false;
+try { $h->handler()->handle($ref, $args); } catch(\Mcp\Exception\ToolCallException) { $denied = true; }
+$check($denied && $executed === 1, 'admin scope does not override exact tool grants');
+foreach([[], ['*'], ['probe_*'], ['wrong_namespace_probe_publish'], 'malformed'] as $grant) {
+    $h->activeClient['allowed_tools'] = $grant;
+    $denied = false;
+    try { $h->handler()->handle($ref, $args); } catch(\Mcp\Exception\ToolCallException) { $denied = true; }
+    $check($denied && $executed === 1, 'empty, malformed, wildcard and wrong-namespace grants deny direct dispatch');
+}
+$h->activeClient['allowed_tools'] = ['probe_publish'];
+$h->handler()->handle($ref, $args);
+$check($executed === 2, 'an exact grant and sufficient scope execute the intended tool');
+$executed = 1;
+$h->activeClient = ['id' => 'admin-fixture', 'scopes' => ['admin']];
 $mismatched = ['_session' => $session, '_request' => (new \Mcp\Schema\Request\CallToolRequest('different_tool', []))->withId('wrong-context')];
 $denied = false;
 try { $h->handler()->handle($ref, $mismatched); } catch(\Mcp\Exception\ToolCallException) { $denied = true; }
@@ -86,6 +106,15 @@ $check(end($h->audits)['status'] === 'error', 'provider error results are audite
 $errorRef = new \Mcp\Capability\Registry\ToolReference($ref->tool, static function() { throw new \RuntimeException('fixture failure'); });
 try { $h->handler()->handle($errorRef, $args); } catch(\RuntimeException) {}
 $check(end($h->audits)['status'] === 'error', 'provider exceptions are audited as errors');
+
+$events = new DispatchHarness();
+$events->activeClient=['id'=>'events','scopes'=>['publish'],'allowed_tools'=>['example_pages_events_publish']];
+$events->registry=['example_jobs_publish'=>['scope'=>'publish']];
+$jobsExecuted=0;
+$jobsRef=new \Mcp\Capability\Registry\ToolReference(new \Mcp\Schema\Tool('example_jobs_publish',null,$schema,null,null),static function()use(&$jobsExecuted){$jobsExecuted++;});
+$jobsArgs=['_session'=>$session,'_request'=>(new \Mcp\Schema\Request\CallToolRequest('example_jobs_publish',[]))->withId('events-denied-jobs')];
+$denied=false;try{$events->handler()->handle($jobsRef,$jobsArgs);}catch(\Mcp\Exception\ToolCallException){$denied=true;}
+$check($denied && $jobsExecuted===0 && end($events->audits)['status']==='denied','Events client cannot call jobs_publish with a valid publish scope');
 
 $h->audits = [];
 $batch = [['jsonrpc' => '2.0', 'id' => 'batch-publish', 'method' => 'tools/call', 'params' => ['name' => 'probe_publish', 'arguments' => []]]];

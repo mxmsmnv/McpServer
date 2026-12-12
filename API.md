@@ -5,7 +5,7 @@ serves both the stateless MCP 2026-07-28 lifecycle and compatible legacy
 handshake clients. Provider modules do not implement transport or protocol
 negotiation; they publish only governed domain capabilities.
 
-Release version: `1.0.6` (`106` in ProcessWire module metadata).
+Release version: `1.0.7` (`107` in ProcessWire module metadata).
 
 ## Provider discovery
 
@@ -182,7 +182,7 @@ same documented handler and schema contract.
 
 ## Public module methods
 
-### `issueClient(string $label, array $scopes = ['read'], ?int $expiresAt = null): array`
+### `issueClient(string $label, array $scopes = ['read'], ?int $expiresAt = null, ?array $allowedTools = null): array`
 
 Creates a client and returns its public record plus `token`. The raw token is
 not retrievable later.
@@ -301,3 +301,46 @@ domain rollback. JobBoard is the known-good example for that richer pattern.
    malformed-input, rate-limit, provider-failure, and audit checks.
 6. Record deviations, remaining risks, credential ownership, revocation steps,
    monitoring, and rollback in the Action Plan result.
+
+## Exact client tool grants (1.0.7)
+
+`issueClient()` optionally accepts a fourth argument containing at most 128
+fully namespaced tool names. Scopes and these grants both apply, including for
+admin clients, in discovery, HTTP preflight and freshly authorized SDK dispatch.
+No wildcards or provider prefixes are accepted. Grant only dedicated profile
+tools whose handlers independently enforce their template, parent and field
+boundary. Never grant a generic selector tool to a restricted publishing client.
+
+SQL NULL preserves legacy scope-only clients; `[]` denies all tools. Invalid
+persisted JSON fails closed. Upgrade creates nullable `allowed_tools_json`;
+refresh modules before enabling the new runtime. Existing credentials retain
+their scopes. To narrow an existing identity, revoke it and issue a replacement
+with explicit grants. CLI `client-create --tools=example_events_list` sets the
+grant at issuance, before the credential becomes usable; `--tools=` denies all.
+Omitting `--tools` retains legacy scope-only behavior. The current admin create
+form still issues scope-only clients; use the API or CLI for profile operators.
+
+## Managed ordinary-page profiles (1.0.7)
+
+A trusted installation may set `$config->mcpPageProfiles` to at most sixteen
+`ManagedPageProfile` instances. Each wraps a site-owned
+`ManagedPageProfileAdapter`, a fixed profile name and a closure calling the
+live gateway's `requestClientContext()`. Configure this after module autoload
+(for example in a site's init.php). No profile is enabled by default. A malformed
+configuration fails closed; it is never accepted through tool arguments.
+
+The facade registers `pages_<profile>_schema/list/get/coverage/validate`,
+`stage/staged`, `publish` and private operation `status`. The gateway adds its
+site namespace. No selector, template, field name, path, provider or client ID is
+accepted from a caller. The site adapter owns closed nested package schemas,
+fixed template and parent checks for both reads and writes, geography adapters,
+full-inventory duplicate checks, immutable stages, exact review, durable receipts,
+concurrency, transaction-engine preflight, history and domain rollback. The
+facade alone does not implement or certify any of these domain rules.
+
+`stage` and `publish` obtain the client ID from the authenticated request, not
+arguments. Stage IDs and operation IDs are private to that identity. Publication
+requires the exact stage digest; review approval must be maintained through a
+separate operator channel. Each site must test its adapter on a development
+installation before issuance of write credentials. Profile name changes rename
+tools and require newly reviewed exact grants.

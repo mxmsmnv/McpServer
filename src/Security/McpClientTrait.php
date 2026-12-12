@@ -24,7 +24,8 @@ trait McpClientTrait {
         ];
     }
 
-    public function issueClient(string $label, array $scopes = ['read'], ?int $expiresAt = null): array {
+    public function issueClient(string $label, array $scopes = ['read'], ?int $expiresAt = null, ?array $allowedTools = null): array {
+        $allowedTools = $this->normaliseAllowedTools($allowedTools);
         $label = trim($this->wire('sanitizer')->text($label));
         if($label === '') throw new WireException('Client label is required.');
 
@@ -39,6 +40,7 @@ trait McpClientTrait {
             'token_hash' => $this->hashCredential($raw),
             'token_hash_version' => 2,
             'scopes' => $scopes,
+            'allowed_tools' => $allowedTools,
             'enabled' => true,
             'created_at' => $now,
             'expires_at' => $expiresAt && $expiresAt > $now ? $expiresAt : null,
@@ -128,6 +130,28 @@ trait McpClientTrait {
         return $max >= ($rank[$required] ?? 999);
     }
 
+    /** Exact fully namespaced tool grants intersect hierarchical scopes. */
+    private function clientCanCallTool(array $client, array $tool, string $name): bool {
+        if(empty($client['id']) || !$this->clientHasScope($client, (string) ($tool['scope'] ?? 'unknown'))) return false;
+        // NULL preserves existing clients. An empty or malformed grant denies all.
+        $allowed = $client['allowed_tools'] ?? null;
+        if($allowed === null) return true;
+        try { $allowed = $this->normaliseAllowedTools($allowed); }
+        catch(\Throwable) { return false; }
+        return in_array($name, $allowed, true);
+    }
+
+    private function normaliseAllowedTools(?array $tools): ?array {
+        if($tools === null) return null;
+        if(!array_is_list($tools) || count($tools) > 128) throw new \InvalidArgumentException('Supply at most 128 exact tool names.');
+        foreach($tools as $name) {
+            if(!is_string($name) || !preg_match('/^[a-z][a-z0-9_]{2,63}$/D', $name)) {
+                throw new \InvalidArgumentException('Tool grants require exact fully namespaced names; wildcards are forbidden.');
+            }
+        }
+        return array_values(array_unique($tools));
+    }
+
     /** Return current policy only while the verified credential is still valid. */
     private function refreshClientAuthorization(array $verified): ?array {
         $current = $this->clientRecords()[(string) ($verified['id'] ?? '')] ?? null;
@@ -189,6 +213,7 @@ trait McpClientTrait {
             . 'token_hash VARCHAR(255) NOT NULL,'
             . 'token_hash_version TINYINT UNSIGNED NOT NULL DEFAULT 1,'
             . 'scopes_json VARCHAR(255) NOT NULL,'
+            . 'allowed_tools_json TEXT NULL,'
             . 'enabled TINYINT(1) NOT NULL DEFAULT 1,'
             . 'created_at INT UNSIGNED NOT NULL,'
             . 'expires_at INT UNSIGNED NULL,'
@@ -203,6 +228,9 @@ trait McpClientTrait {
         if(!in_array('token_hash_version', $columns, true)) {
             $database->exec('ALTER TABLE mcp_server_clients ADD token_hash_version TINYINT UNSIGNED NOT NULL DEFAULT 1 AFTER token_hash');
         }
+        if(!in_array('allowed_tools_json', $columns, true)) {
+            $database->exec('ALTER TABLE mcp_server_clients ADD allowed_tools_json TEXT NULL AFTER scopes_json');
+        }
         $database->exec('ALTER TABLE mcp_server_clients MODIFY prefix VARCHAR(64) NOT NULL');
     }
 
@@ -210,13 +238,22 @@ trait McpClientTrait {
     private function clientRecords(): array {
         try {
             $statement = $this->wire('database')->query(
-                'SELECT id, label, prefix, token_hash, token_hash_version, scopes_json, enabled, created_at, expires_at, last_used_at, revoked_at '
+                'SELECT id, label, prefix, token_hash, token_hash_version, scopes_json, allowed_tools_json, enabled, created_at, expires_at, last_used_at, revoked_at '
                 . 'FROM mcp_server_clients ORDER BY created_at, id'
             );
             $normalised = [];
             foreach($statement->fetchAll(\PDO::FETCH_ASSOC) ?: [] as $record) {
                 $record['scopes'] = json_decode((string) $record['scopes_json'], true) ?: ['read'];
-                unset($record['scopes_json']);
+                $record['allowed_tools'] = [];
+                if($record['allowed_tools_json'] === null) $record['allowed_tools'] = null;
+                else {
+                    try {
+                        $decoded = json_decode((string) $record['allowed_tools_json'], true, 16, JSON_THROW_ON_ERROR);
+                        if(!is_array($decoded)) throw new \UnexpectedValueException('Invalid grant');
+                        $record['allowed_tools'] = $this->normaliseAllowedTools($decoded);
+                    } catch(\Throwable) { /* Malformed persisted grants deny all. */ }
+                }
+                unset($record['scopes_json'], $record['allowed_tools_json']);
                 $record['enabled'] = (bool) $record['enabled'];
                 $record['token_hash_version'] = (int) ($record['token_hash_version'] ?? 1);
                 foreach(['created_at', 'expires_at', 'last_used_at', 'revoked_at'] as $field) {
@@ -249,8 +286,8 @@ trait McpClientTrait {
     private function insertClientRecord(array $client, bool $migration = false): void {
         $statement = $this->wire('database')->prepare(
             ($migration ? 'INSERT IGNORE' : 'INSERT') . ' INTO mcp_server_clients '
-            . '(id, label, prefix, token_hash, token_hash_version, scopes_json, enabled, created_at, expires_at, last_used_at, revoked_at) '
-            . 'VALUES (:id, :label, :prefix, :token_hash, :token_hash_version, :scopes_json, :enabled, :created_at, :expires_at, :last_used_at, :revoked_at)'
+            . '(id, label, prefix, token_hash, token_hash_version, scopes_json, allowed_tools_json, enabled, created_at, expires_at, last_used_at, revoked_at) '
+            . 'VALUES (:id, :label, :prefix, :token_hash, :token_hash_version, :scopes_json, :allowed_tools_json, :enabled, :created_at, :expires_at, :last_used_at, :revoked_at)'
         );
         $statement->execute([
             ':id' => substr((string) $client['id'], 0, 32),
@@ -258,6 +295,7 @@ trait McpClientTrait {
             ':prefix' => substr((string) ($client['prefix'] ?? ''), 0, 64),
             ':token_hash' => substr((string) $client['token_hash'], 0, 255),
             ':token_hash_version' => (int) ($client['token_hash_version'] ?? 1),
+            ':allowed_tools_json' => !isset($client['allowed_tools']) ? null : json_encode($this->normaliseAllowedTools($client['allowed_tools']), JSON_THROW_ON_ERROR),
             ':scopes_json' => json_encode($this->normaliseScopes((array) ($client['scopes'] ?? [])), JSON_THROW_ON_ERROR),
             ':enabled' => !empty($client['enabled']) ? 1 : 0,
             ':created_at' => (int) ($client['created_at'] ?? time()),

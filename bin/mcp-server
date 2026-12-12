@@ -29,7 +29,7 @@ Read commands:
   audit [--limit=50]
 
 Credential administration:
-  client-create --label="Computer · Client" [--scopes=read,draft] [--expires=YYYY-MM-DD] --execute
+  client-create --label="Computer · Client" [--scopes=read,draft] [--expires=YYYY-MM-DD] [--tools=exact_name,exact_name] --execute
   client-revoke --id=CLIENT_ID --execute
 
 Every result is JSON. Stored credential hashes are never returned. Creating or
@@ -107,7 +107,8 @@ try {
                 $expiresAt = $date->setTime(23, 59, 59)->getTimestamp();
                 if($expiresAt <= time()) throw new InvalidArgumentException('--expires must be in the future.');
             }
-            $result = $mcp->issueClient($label, $scopes, $expiresAt);
+            $allowedTools = isset($options['tools']) ? ((string) $options['tools'] === '' ? [] : explode(',', (string) $options['tools'])) : null;
+            $result = $mcp->issueClient($label, $scopes, $expiresAt, $allowedTools);
             break;
         case 'client-revoke':
             $requireExecute('Client revocation');

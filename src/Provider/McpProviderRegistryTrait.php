@@ -40,6 +40,12 @@ trait McpProviderRegistryTrait {
             }
         }
 
+        foreach($this->managedPageProfiles() as $profile) {
+            $providers[] = ['module' => 'profile:' . $profile->name(), 'name' => $profile->name(),
+                'title' => ucfirst($profile->name()) . ' pages', 'version' => '',
+                'tool_count' => count($profile->tools()), 'status' => 'ready'];
+        }
+
         if($this->activeClient !== null) {
             $counts = array_count_values(array_column($this->visibleToolRegistry(), 'provider'));
             $admin = $this->clientHasScope($this->activeClient, 'admin');
@@ -64,7 +70,7 @@ trait McpProviderRegistryTrait {
     private function visibleToolRegistry(): array {
         $registry = $this->toolRegistry();
         if($this->activeClient === null) return $registry;
-        return array_filter($registry, fn(array $tool): bool => $this->clientHasScope($this->activeClient, (string) $tool['scope']));
+        return array_filter($registry, fn(array $tool, string $name): bool => $this->clientCanCallTool($this->activeClient, $tool, $name), ARRAY_FILTER_USE_BOTH);
     }
 
     /** @return array<string,mixed> */
@@ -137,6 +143,9 @@ trait McpProviderRegistryTrait {
             }
         }
 
+        foreach($this->managedPageProfiles() as $profile) {
+            foreach($profile->tools() as $tool) $this->registerTool($registry, $tool, 'profile:' . $profile->name());
+        }
         return $this->toolRegistry = $registry;
     }
 
@@ -166,6 +175,19 @@ trait McpProviderRegistryTrait {
             'open_world' => (bool) ($tool['open_world'] ?? false),
             'input_schema' => is_array($tool['input_schema'] ?? null) ? $tool['input_schema'] : ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false],
         ];
+    }
+
+    /** Trusted PHP installation config only; never accepts client arguments. */
+    private function managedPageProfiles(): array {
+        $profiles = $this->wire('config')->get('mcpPageProfiles');
+        if($profiles === null) return [];
+        if(!is_array($profiles) || count($profiles) > 16) throw new \RuntimeException('Invalid managed page profiles.');
+        $names = [];
+        foreach($profiles as $profile) {
+            if(!$profile instanceof ManagedPageProfile || isset($names[$profile->name()])) throw new \RuntimeException('Invalid or duplicate managed page profile.');
+            $names[$profile->name()] = true;
+        }
+        return $profiles;
     }
 
     /** @return array<string,object> */

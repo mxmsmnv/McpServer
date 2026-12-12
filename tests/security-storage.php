@@ -82,7 +82,7 @@ final class StorageHarness {
             'sanitizer' => new class { public function text(string $v): string { return strip_tags($v); } },
             'config' => new class {
                 public string $version = 'fixture-version';
-                public function get(string $k): string { return 'test-only-installation-pepper-value'; }
+                public function get(string $k): mixed { return $k === 'mcpPageProfiles' ? null : 'test-only-installation-pepper-value'; }
             },
             default => throw new \RuntimeException('Unexpected fixture service ' . $name),
         };
@@ -108,6 +108,14 @@ try {
     $h->schema(); $h->schema();
     $check(true, 'fresh schema and repeated upgrade succeed on temporary tables');
     $pdo->exec('SET SESSION sql_mode=' . $pdo->quote($originalMode . ',STRICT_TRANS_TABLES'));
+    $restricted = $operator->issueClient('profile fixture', ['publish'], null, ['fixture_events_publish']);
+    $authenticated = $h->login($restricted['token']);
+    $check($authenticated['allowed_tools'] === ['fixture_events_publish'], 'exact grants survive credential storage and authentication');
+    $q = $pdo->prepare('UPDATE mcp_server_clients SET allowed_tools_json=? WHERE id=?');
+    $q->execute(['null', $restricted['id']]);
+    $check($h->login($restricted['token'])['allowed_tools'] === [], 'malformed non-SQL-null grant fails closed');
+    $q->execute(['[]', $restricted['id']]);
+    $check($h->login($restricted['token'])['allowed_tools'] === [], 'explicit empty grant remains deny-all');
     $a = $operator->issueClient('test A', ['read']);
     $b = $operator->issueClient('test B', ['admin']);
     $c = $operator->issueClient('test C', ['read']);

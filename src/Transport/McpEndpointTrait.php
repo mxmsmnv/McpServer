@@ -100,7 +100,7 @@ trait McpEndpointTrait {
             return;
         }
 
-        if($tool && !$this->clientHasScope($this->activeClient ?? [], (string) $tool['scope'])) {
+        if($tool && !$this->clientCanCallTool($this->activeClient ?? [], $tool, $toolName)) {
             $this->audit($toolName, (string) $tool['scope'], 'denied', 0, $requestData);
             $this->emitJson(403, ['error' => 'insufficient_scope', 'message' => 'This client is not allowed to call the requested tool.']);
             return;
@@ -182,7 +182,7 @@ trait McpEndpointTrait {
         $current = $this->activeClient ? $this->refreshClientAuthorization($this->activeClient) : null;
         if($current) $this->activeClient = $current;
         if(!$tool || !$current || empty($this->activeClient['id']) || !$request instanceof CallToolRequest
-            || $request->name !== $name || !$this->clientHasScope($this->activeClient, $scope)) {
+            || $request->name !== $name || !$this->clientCanCallTool($this->activeClient, $tool, $name)) {
             $this->audit($name, $scope, 'denied', 0, $requestData);
             throw new ToolCallException('This client is not allowed to call the requested tool.');
         }
