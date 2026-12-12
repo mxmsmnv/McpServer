@@ -138,10 +138,28 @@ try {
     $readCall = $request($endpoint, (string) $read['token'], $callBody, $modernHeaders('tools/call', $readName));
     $record($readCall['status'] === 200 && empty($readCall['json']['error']), 'read-scoped tool call succeeds', $readName);
 
-    $allowedNames = array_column(array_filter($tools, static fn(array $t): bool => $t['scope'] === 'read'), 'name');
+    $allowedNames = array_column(array_filter($tools, static fn(array $t): bool => $t['scope'] === 'read'
+        && !str_starts_with((string) ($t['provider'] ?? ''), 'profile:')), 'name');
     $visibleNames = array_column($listedTools, 'name');
     sort($allowedNames); sort($visibleNames);
     $record($visibleNames === $allowedNames, 'HTTP tools/list contains only read-authorized tools');
+    $profileLists = array_values(array_filter($tools, static fn(array $t): bool =>
+        str_starts_with((string) ($t['provider'] ?? ''), 'profile:') && str_ends_with($t['name'], '_list')));
+    if($profileLists !== []) {
+        $profileName = $profileLists[0]['name'];
+        $profileBody = $modern('tools/call', $runId . '-legacy-profile', ['name' => $profileName, 'arguments' => ['limit' => 1]]);
+        $legacyDenied = $request($endpoint, (string) $read['token'], $profileBody, $modernHeaders('tools/call', $profileName));
+        $record($legacyDenied['status'] === 403, 'legacy read credential gains no profile read access');
+        $exact = $mcp->issueClient($runId . ' exact profile', ['read'], time() + 600, [$profileName]);
+        $issued[] = $exact['id'];
+        $exactList = $request($endpoint, (string) $exact['token'], $listBody, $modernHeaders('tools/list'));
+        $record(array_column($exactList['json']['result']['tools'] ?? [], 'name') === [$profileName], 'exact profile grant filters real HTTP discovery');
+        $exactCall = $request($endpoint, (string) $exact['token'], $profileBody, $modernHeaders('tools/call', $profileName));
+        $record($exactCall['status'] === 200 && empty($exactCall['json']['error']), 'exact profile client can read its bounded page inventory');
+        $coreDeniedBody = $modern('tools/call', $runId . '-exact-core-denied', ['name' => $readName, 'arguments' => new stdClass()]);
+        $coreDenied = $request($endpoint, (string) $exact['token'], $coreDeniedBody, $modernHeaders('tools/call', $readName));
+        $record($coreDenied['status'] === 403, 'exact profile client cannot call an ungranted core tool');
+    }
     $unicodeId = $runId . str_repeat('é', 96);
     $unicodeBody = $modern('tools/call', $unicodeId, ['name' => $readName, 'arguments' => new stdClass()]);
     $unicodeResponse = $request($endpoint, (string) $read['token'], $unicodeBody, $modernHeaders('tools/call', $readName));

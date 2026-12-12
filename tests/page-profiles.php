@@ -31,6 +31,10 @@ $tools=$gateway->tools();$check(array_column($tools,'name')===['example_pages_ev
 $providers=$gateway->providers();$check(count($providers)===1 && $providers[0]['module']==='profile:events' && $providers[0]['tool_count']===2,'provider discovery reflects filtered tools');
 $gateway->activeClient['scopes']=['read'];$check(count($gateway->tools())===1,'exact grant cannot bypass scope');
 $gateway->activeClient['allowed_tools']=[];$check($gateway->tools()===[] && $gateway->providers()===[],'empty grant hides all tools and providers');
+$gateway->activeClient=['id'=>'existing-jobs-client','scopes'=>['publish'],'allowed_tools'=>null];
+$check(count($gateway->tools())===2 && count($gateway->providers())===1,'legacy publish credential gains no page profile tools');
+$gateway->activeClient['scopes']=['admin'];
+$check(count($gateway->tools())===2,'legacy admin also needs an explicit profile grant');
 $gateway->activeClient=null;$check(count($gateway->tools())===11,'local operator retains complete inventory');
 $definitions=$profile->tools();
 foreach($definitions as$t){$check($t['input_schema']['additionalProperties']===false,'closed tool schema');}

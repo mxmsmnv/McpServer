@@ -311,7 +311,10 @@ No wildcards or provider prefixes are accepted. Grant only dedicated profile
 tools whose handlers independently enforce their template, parent and field
 boundary. Never grant a generic selector tool to a restricted publishing client.
 
-SQL NULL preserves legacy scope-only clients; `[]` denies all tools. Invalid
+SQL NULL preserves legacy scope-only clients for existing module tools;
+managed page profiles always require explicit exact grants, even for admin.
+Adding a profile therefore does not expand an existing client's access.
+`[]` denies all tools. Invalid
 persisted JSON fails closed. Upgrade creates nullable `allowed_tools_json`;
 refresh modules before enabling the new runtime. Existing credentials retain
 their scopes. To narrow an existing identity, revoke it and issue a replacement

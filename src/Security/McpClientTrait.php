@@ -133,9 +133,9 @@ trait McpClientTrait {
     /** Exact fully namespaced tool grants intersect hierarchical scopes. */
     private function clientCanCallTool(array $client, array $tool, string $name): bool {
         if(empty($client['id']) || !$this->clientHasScope($client, (string) ($tool['scope'] ?? 'unknown'))) return false;
-        // NULL preserves existing clients. An empty or malformed grant denies all.
+        // Legacy scopes retain existing module tools, but never gain a new page profile.
         $allowed = $client['allowed_tools'] ?? null;
-        if($allowed === null) return true;
+        if($allowed === null) return !str_starts_with((string) ($tool['provider'] ?? ''), 'profile:');
         try { $allowed = $this->normaliseAllowedTools($allowed); }
         catch(\Throwable) { return false; }
         return in_array($name, $allowed, true);

@@ -9,6 +9,8 @@
 - Accept bounded grants at API/CLI issuance. Empty or malformed grants deny all;
   SQL NULL retains existing clients. Upgrade adds a nullable TEXT column.
 - Add direct-dispatch isolation and storage regression cases.
+- Require explicit grants for managed page profiles, preserving existing
+  module access without expanding legacy clients into newly configured profiles.
 
 ## [1.0.6] - 2026-10-28
 

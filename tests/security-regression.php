@@ -115,6 +115,10 @@ $jobsRef=new \Mcp\Capability\Registry\ToolReference(new \Mcp\Schema\Tool('exampl
 $jobsArgs=['_session'=>$session,'_request'=>(new \Mcp\Schema\Request\CallToolRequest('example_jobs_publish',[]))->withId('events-denied-jobs')];
 $denied=false;try{$events->handler()->handle($jobsRef,$jobsArgs);}catch(\Mcp\Exception\ToolCallException){$denied=true;}
 $check($denied && $jobsExecuted===0 && end($events->audits)['status']==='denied','Events client cannot call jobs_publish with a valid publish scope');
+$events->activeClient=['id'=>'legacy-jobs','scopes'=>['publish'],'allowed_tools'=>null];
+$events->registry['example_jobs_publish']['provider']='profile:events';
+$denied=false;try{$events->handler()->handle($jobsRef,$jobsArgs);}catch(\Mcp\Exception\ToolCallException){$denied=true;}
+$check($denied && $jobsExecuted===0,'legacy publishing client cannot dispatch a newly configured page profile');
 
 $h->audits = [];
 $batch = [['jsonrpc' => '2.0', 'id' => 'batch-publish', 'method' => 'tools/call', 'params' => ['name' => 'probe_publish', 'arguments' => []]]];
